@@ -19,12 +19,17 @@ const CONFIG = {
   maxGapTime: 1.75,           // 장애물 사이 최대 간격(초)
   hardGapTime: 0.62,          // 최고 속도에서의 최소 간격
   doubleObstacleChance: 0.12, // 장애물 2개 연속(붙어서) 나올 확률(속도가 오르면 등장)
-  itemChance: 0.6,            // 장애물 사이에 아이템이 나올 확률
+  itemChance: 0.75,           // 장애물 사이에 아이템이 나올 확률
+  itemWeights: { gift: 0.15, bun: 0.45, popcorn: 0.40 }, // 아이템 종류별 드랍 비율(선물은 드물게)
 
   charHeight: 128,
-  obstacleHeights: { gift: 62, house: 72, tree: 92 },
-  itemHeight: 46,
-  points: { bun: 10, popcorn: 20 },
+  obstacleHeights: { house: 72, tree: 92 },
+  itemHeights: { gift: 54, bun: 46, popcorn: 48 },
+  points: { gift: 30, bun: 20, popcorn: 10 },
+
+  musicVolume: 0.5,           // 배경음악 크기 (0~1)
+  sfxVolume: 0.8,             // 효과음 크기 (0~1)
+  musicTempo: 104,            // 징글벨 빠르기(BPM) — 낮을수록 잔잔
   distancePerPoint: 40,       // 이만큼 달리면 1점
 
   bgHeightRatio: 0.50,        // 배경 마을 높이(화면 높이 대비)
@@ -83,7 +88,8 @@ window.addEventListener('resize', resize);
 
 /* ===== 상태 ===== */
 const LS_KEY = 'xmasRunBest';
-let best = +localStorage.getItem(LS_KEY) || 0;
+let best = 0;
+try { best = +localStorage.getItem(LS_KEY) || 0; } catch (e) {}
 let state = 'select';  // select | play | over
 let charKey = 'red';
 let player, obstacles, items, popups, snow;
@@ -117,6 +123,7 @@ function jump() {
   player.jumps++;
   player.onGround = false;
   player.squash = -0.18;
+  Sound.jump(player.jumps);
 }
 function release() {
   if (state === 'play' && player.vy < 0) player.vy *= CONFIG.jumpCutFactor;
@@ -131,7 +138,13 @@ document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: fal
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 /* ===== 생성 ===== */
-const OBS_KEYS = ['gift', 'house', 'tree'];
+const OBS_KEYS = ['house', 'tree'];
+function pickItem() {
+  const wts = CONFIG.itemWeights;
+  let r = Math.random() * Object.values(wts).reduce((a, b) => a + b, 0);
+  for (const [k, v] of Object.entries(wts)) { if ((r -= v) < 0) return k; }
+  return 'bun';
+}
 const rand = (a, b) => a + Math.random() * (b - a);
 
 function makeObstacle(x) {
@@ -152,8 +165,8 @@ function spawn() {
 
   const gapPx = speed * rand(minGap, maxGap);
   if (Math.random() < CONFIG.itemChance) {
-    const key = Math.random() < 0.65 ? 'bun' : 'popcorn';
-    const s = sizeOf(key, CONFIG.itemHeight);
+    const key = pickItem();
+    const s = sizeOf(key, CONFIG.itemHeights[key]);
     const high = Math.random() < 0.5;
     items.push({
       key, x: x + w + gapPx * 0.5 - s.w / 2,
@@ -231,6 +244,7 @@ function update(dt) {
     if (hit(pb, itemBox({ ...it, y: it.y + bob }))) {
       it.taken = true;
       itemScore += CONFIG.points[it.key];
+      if (it.key === 'gift') Sound.gift(); else Sound.crunch();
       popups.push({ x: it.x + it.w / 2, y: it.y - it.h, text: '+' + CONFIG.points[it.key], life: 0.8 });
     }
   }
@@ -242,6 +256,7 @@ function update(dt) {
 
 function die() {
   state = 'over';
+  Sound.over();
   shake = 0.35;
   deadTimer = 0.7;
   player.vy = -500;
@@ -330,8 +345,7 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillText(score, 19, 21);
   ctx.fillStyle = '#ffd479'; ctx.fillText(score, 18, 19);
   ctx.font = '600 14px -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillText('BEST ' + Math.max(best, score), W - 18, 24);
+  ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillText('BEST ' + Math.max(best, score), 19, 52);
 }
 
 function drawDebug() {
@@ -372,9 +386,119 @@ function draw() {
   ctx.restore();
 }
 
+/* ===== 소리 (파일 없이 코드로 합성 → 저작권 걱정 없음) =====
+ * 배경음악: 징글벨(1857년 작곡, 퍼블릭 도메인) 멜로디를 오르골 느낌으로 직접 연주
+ * 효과음: 점프 '뽀용', 찐빵·팝콘 '콰삭', 선물 '반짝', 게임오버 */
+const Sound = (() => {
+  let ac = null, master, musicBus, sfxBus, musicTimer = null, musicOn = true;
+  try { musicOn = localStorage.getItem('xmasRunSound') !== 'off'; } catch (e) {}
+
+  function init() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return true; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = musicOn ? 1 : 0; master.connect(ac.destination);
+    musicBus = ac.createGain(); musicBus.gain.value = CONFIG.musicVolume * 0.35; musicBus.connect(master);
+    sfxBus = ac.createGain(); sfxBus.gain.value = CONFIG.sfxVolume; sfxBus.connect(master);
+    return true;
+  }
+
+  // 오르골·종소리 음색: 기본음 + 배음, 빠르게 사라짐
+  function bell(freq, t, dur, vol, bus) {
+    [[1, 1], [2, 0.35], [3, 0.12]].forEach(([m, g]) => {
+      const o = ac.createOscillator(), v = ac.createGain();
+      o.type = 'sine'; o.frequency.value = freq * m;
+      v.gain.setValueAtTime(0, t);
+      v.gain.linearRampToValueAtTime(vol * g, t + 0.01);
+      v.gain.exponentialRampToValueAtTime(0.0001, t + dur * (m === 1 ? 1 : 0.5));
+      o.connect(v).connect(bus); o.start(t); o.stop(t + dur + 0.05);
+    });
+  }
+
+  // 징글벨 후렴: [음, 박자]
+  const N = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99,
+    C3: 130.81, D3: 146.83, F3: 174.61, G3: 196.0 };
+  const A1 = [['E5',1],['E5',1],['E5',2], ['E5',1],['E5',1],['E5',2], ['E5',1],['G5',1],['C5',1.5],['D5',0.5], ['E5',4]];
+  const B1 = [['F5',1],['F5',1],['F5',1.5],['F5',0.5], ['F5',1],['E5',1],['E5',1],['E5',0.5],['E5',0.5]];
+  const MELODY = [...A1, ...B1, ['E5',1],['D5',1],['D5',1],['E5',1], ['D5',2],['G5',2],
+                  ...A1, ...B1, ['G5',1],['G5',1],['F5',1],['D5',1], ['C5',4]];
+  const BASS = ['C3','C3','C3','C3','F3','C3','D3','G3','C3','C3','C3','C3','F3','C3','G3','C3'];
+
+  function scheduleLoop(start) {
+    const beat = 60 / CONFIG.musicTempo;
+    let t = start;
+    for (const [n, b] of MELODY) { bell(N[n], t, Math.max(0.5, b * beat * 1.4), 0.5, musicBus); t += b * beat; }
+    BASS.forEach((n, i) => {
+      bell(N[n], start + i * 4 * beat, 4 * beat, 0.32, musicBus);
+      bell(N[n] * 1.5, start + (i * 4 + 2) * beat, 2 * beat, 0.16, musicBus);
+    });
+    const end = start + (BASS.length * 4 + 4) * beat;   // 한 바퀴 뒤 4박 쉬고 반복
+    musicTimer = setTimeout(() => scheduleLoop(end), Math.max(0, (end - ac.currentTime - 1) * 1000));
+  }
+
+  return {
+    get on() { return musicOn; },
+    startMusic() {
+      if (!init() || musicTimer) return;
+      scheduleLoop(ac.currentTime + 0.15);
+    },
+    toggle() {
+      musicOn = !musicOn;
+      try { localStorage.setItem('xmasRunSound', musicOn ? 'on' : 'off'); } catch (e) {}
+      if (init()) master.gain.setTargetAtTime(musicOn ? 1 : 0, ac.currentTime, 0.05);
+      if (musicOn) this.startMusic();
+      return musicOn;
+    },
+    pause(hidden) { if (ac) hidden ? ac.suspend() : ac.resume(); },
+
+    jump(n) {  // 뽀용: 음이 통통 올라갔다 살짝 내려옴
+      if (!ac || !musicOn) return;
+      const t = ac.currentTime, base = n > 1 ? 700 : 480;
+      const o = ac.createOscillator(), v = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(base, t);
+      o.frequency.exponentialRampToValueAtTime(base * 2.3, t + 0.09);
+      o.frequency.exponentialRampToValueAtTime(base * 1.8, t + 0.2);
+      v.gain.setValueAtTime(0.0001, t);
+      v.gain.exponentialRampToValueAtTime(0.45, t + 0.015);
+      v.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      o.connect(v).connect(sfxBus); o.start(t); o.stop(t + 0.26);
+    },
+    crunch() {  // 콰삭: 짧은 잡음 3번
+      if (!ac || !musicOn) return;
+      const t0 = ac.currentTime;
+      [0, 0.055, 0.1].forEach((d, i) => {
+        const len = 0.05, buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let k = 0; k < data.length; k++) data[k] = (Math.random() * 2 - 1) * (1 - k / data.length) ** 2;
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
+        src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 2600 - i * 500; f.Q.value = 0.9;
+        v.gain.value = 0.9 - i * 0.22;
+        src.connect(f).connect(v).connect(sfxBus); src.start(t0 + d);
+      });
+    },
+    gift() {  // 반짝: 높은 종소리 두 번
+      if (!ac || !musicOn) return;
+      const t = ac.currentTime;
+      bell(1318.5, t, 0.4, 0.35, sfxBus); bell(1975.5, t + 0.08, 0.5, 0.3, sfxBus);
+    },
+    over() {
+      if (!ac || !musicOn) return;
+      const t = ac.currentTime;
+      [523.25, 440, 349.23].forEach((f, i) => bell(f, t + i * 0.13, 0.4, 0.35, sfxBus));
+    },
+  };
+})();
+
 /* ===== 화면 전환 ===== */
 const $ = (id) => document.getElementById(id);
+function updateSoundBtn() { $('btn-sound').textContent = Sound.on ? '♪ ON' : '♪ OFF'; }
+$('btn-sound').addEventListener('click', (e) => { e.stopPropagation(); Sound.toggle(); updateSoundBtn(); });
+updateSoundBtn();
+
 function startGame(key) {
+  Sound.startMusic();
   if (key) charKey = key;
   resetGame();
   state = 'play';
@@ -383,7 +507,7 @@ function startGame(key) {
 }
 function showOver() {
   const isBest = score > best;
-  if (isBest) { best = score; localStorage.setItem(LS_KEY, best); }
+  if (isBest) { best = score; try { localStorage.setItem(LS_KEY, best); } catch (e) {} }
   $('final-score').textContent = score;
   $('final-best').innerHTML = isBest ? '<span class="newbest">최고 기록!</span>' : 'BEST ' + best;
   $('screen-over').classList.remove('hidden');
@@ -406,7 +530,7 @@ function loop(t) {
   draw();
   requestAnimationFrame(loop);
 }
-document.addEventListener('visibilitychange', () => { last = performance.now(); });
+document.addEventListener('visibilitychange', () => { last = performance.now(); Sound.pause(document.hidden); });
 
 resize();
 initSnow();
