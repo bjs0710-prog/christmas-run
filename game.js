@@ -416,27 +416,44 @@ function draw() {
 const Sound = (() => {
   let ac = null, master, musicBus, sfxBus, musicTimer = null, musicOn = true;
   try { musicOn = localStorage.getItem('xmasRunSound') !== 'off'; } catch (e) {}
+  let hiddenNow = false;
 
-  function init() {
-    if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return true; }
+  // 소리 엔진 만들기(처음 한 번, 또는 휴대폰이 엔진을 못 쓰게 만들었을 때 새로)
+  function build() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
     // 아이폰: 무음 스위치가 켜져 있어도 게임 소리가 나게(지원 기기에서만)
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (ac) { try { ac.close(); } catch (e) {} }
     ac = new AC();
-    // 아이폰 소리 잠금 해제: 터치 순간에 아주 짧은 무음을 한 번 재생
+    // 소리 엔진이 늦게 켜지면, 켜지는 순간부터 다음 음이 나오게 박자 시계를 맞춤
+    ac.addEventListener('statechange', () => {
+      if (ac.state === 'running' && musicTimer) nextTime = Math.max(nextTime, ac.currentTime + 0.1);
+    });
+    master = ac.createGain(); master.gain.value = musicOn && !hiddenNow ? 1 : 0; master.connect(ac.destination);
+    musicBus = ac.createGain(); musicBus.gain.value = CONFIG.musicVolume * 0.35; musicBus.connect(master);
+    sfxBus = ac.createGain(); sfxBus.gain.value = CONFIG.sfxVolume; sfxBus.connect(master);
+    nextTime = ac.currentTime + 0.1;
+    return true;
+  }
+  // 아이폰 소리 잠금 해제: 터치 순간에 아주 짧은 무음을 한 번 재생
+  function unlock() {
     try {
       const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource();
       s.buffer = b; s.connect(ac.destination); s.start(0);
     } catch (e) {}
-    if (ac.state !== 'running') ac.resume().catch(() => {});
-    // 소리 엔진이 늦게 켜지면, 켜지는 순간부터 첫 음이 나오게 박자 시계를 맞춤
-    ac.addEventListener('statechange', () => {
-      if (ac.state === 'running' && musicTimer && idx === 0 && loopBase === 0) nextTime = ac.currentTime + 0.1;
-    });
-    master = ac.createGain(); master.gain.value = musicOn ? 1 : 0; master.connect(ac.destination);
-    musicBus = ac.createGain(); musicBus.gain.value = CONFIG.musicVolume * 0.35; musicBus.connect(master);
-    sfxBus = ac.createGain(); sfxBus.gain.value = CONFIG.sfxVolume; sfxBus.connect(master);
+  }
+  let fixTimer = 0;
+  // 터치할 때마다 불림: 엔진이 멈춰 있으면 되살리고, 그래도 안 되면 새로 만듦
+  function init() {
+    if (!ac && !build()) return false;
+    if (ac.state !== 'running') {
+      unlock();
+      ac.resume().catch(() => {});
+      // 공유 창·다른 앱에 다녀온 뒤 휴대폰이 엔진을 잠가 버리는 경우 대비
+      clearTimeout(fixTimer);
+      fixTimer = setTimeout(() => { if (ac.state !== 'running' && !hiddenNow) { build(); unlock(); ac.resume().catch(() => {}); } }, 600);
+    }
     return true;
   }
 
@@ -475,7 +492,7 @@ const Sound = (() => {
   // nextTime = 다음에 칠 음의 시각. 음을 하나 칠 때마다 '그 순간의 템포'로 다음 음까지 간격을 더함
   let idx = 0, loopBase = 0, nextTime = 0;
   function tick() {
-    if (ac.state !== 'running') return;                  // 소리 엔진이 켜질 때까지 기다림
+    if (ac.state !== 'running' || hiddenNow) return;     // 소리 엔진이 켜질 때까지, 화면을 벗어난 동안은 쉼
     const now = ac.currentTime;
     if (nextTime < now - 0.2) nextTime = now + 0.05;      // 화면 전환 등으로 정말 늦었을 때만 지금부터 이어서
     const spb = 60 / musicTempoNow();
@@ -510,7 +527,13 @@ const Sound = (() => {
       if (musicOn) this.startMusic();
       return musicOn;
     },
-    pause(hidden) { if (ac) hidden ? ac.suspend() : ac.resume(); },
+    // 화면을 벗어나면 엔진을 멈추지 않고 소리만 줄임(엔진을 멈추면 휴대폰에서 다시 안 켜지는 경우가 있음)
+    pause(hidden) {
+      hiddenNow = hidden;
+      if (!ac) return;
+      master.gain.setTargetAtTime(hidden || !musicOn ? 0 : 1, ac.currentTime, 0.03);
+      if (!hidden) { nextTime = Math.max(nextTime, ac.currentTime + 0.1); if (ac.state !== 'running') ac.resume().catch(() => {}); }
+    },
 
     jump(n) {  // 뽀용: 음이 통통 올라갔다 살짝 내려옴
       if (!ac || !musicOn) return;
