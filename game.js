@@ -29,7 +29,8 @@ const CONFIG = {
 
   musicVolume: 0.5,           // 배경음악 크기 (0~1)
   sfxVolume: 0.8,             // 효과음 크기 (0~1)
-  musicTempo: 104,            // 징글벨 빠르기(BPM) — 낮을수록 잔잔
+  musicTempo: 104,            // 징글벨 시작 빠르기(BPM) — 선택·게임오버 화면도 이 빠르기
+  musicTempoMax: 150,         // 최고 속도일 때 빠르기(약 1.45배). 게임 속도에 맞춰 부드럽게 올라감
   distancePerPoint: 40,       // 이만큼 달리면 1점
 
   bgHeightRatio: 0.50,        // 배경 마을 높이(화면 높이 대비)
@@ -97,7 +98,7 @@ try { best = +localStorage.getItem(LS_KEY) || 0; } catch (e) {}
 let state = 'select';  // select | play | over
 let charKey = 'red';
 let player, obstacles, items, popups, snow;
-let speed, distance, itemScore, score, nextSpawn, time, shake, deadTimer;
+let speed, distance, itemScore, score, nextSpawn, time, shake, deadTimer, reachedMax = false;
 
 function sizeOf(key, h) {
   const im = IMG[key];
@@ -108,7 +109,7 @@ function resetGame() {
   const s = sizeOf(runKey(charKey), CONFIG.charHeight);
   player = { x: W * 0.2, y: groundY, vy: 0, w: s.w, h: s.h, jumps: 0, onGround: true, squash: 0 };
   obstacles = []; items = []; popups = [];
-  speed = CONFIG.startSpeed; distance = 0; itemScore = 0; score = 0; time = 0; shake = 0; deadTimer = 0;
+  speed = CONFIG.startSpeed; distance = 0; itemScore = 0; score = 0; time = 0; shake = 0; deadTimer = 0; reachedMax = false;
   nextSpawn = W + 120;
 }
 
@@ -214,6 +215,11 @@ function update(dt) {
   if (state !== 'play') { distance += 60 * dt; return; }
 
   speed = Math.min(CONFIG.maxSpeed, speed + CONFIG.speedUpPerSec * dt);
+  if (!reachedMax && speed >= CONFIG.maxSpeed) {   // 최고 속도 도달 신호
+    reachedMax = true;
+    Sound.sparkle();
+    popups.push({ x: W / 2, y: H * 0.3, text: 'MAX SPEED!', life: 1.6, big: true });
+  }
   const dx = speed * dt;
   distance += dx;
 
@@ -239,7 +245,7 @@ function update(dt) {
   for (const it of items) it.x -= dx;
   obstacles = obstacles.filter((o) => o.x + o.w > -20);
   items = items.filter((it) => it.x + it.w > -20 && !it.taken);
-  for (const pp of popups) { pp.y -= 50 * dt; pp.life -= dt; }
+  for (const pp of popups) { pp.y -= (pp.big ? 15 : 50) * dt; pp.life -= dt; }
   popups = popups.filter((pp) => pp.life > 0);
 
   const pb = playerBox();
@@ -256,6 +262,13 @@ function update(dt) {
     if (hit(pb, obsBox(o))) { die(); break; }
   }
   score = Math.floor(distance / CONFIG.distancePerPoint) + itemScore;
+}
+
+// 배경음악 빠르기: 달리는 중에는 게임 속도 진행률만큼 시작→최고 빠르기, 그 밖에는 시작 빠르기
+function musicTempoNow() {
+  if (state !== 'play') return CONFIG.musicTempo;
+  const t = Math.min(1, Math.max(0, (speed - CONFIG.startSpeed) / (CONFIG.maxSpeed - CONFIG.startSpeed)));
+  return CONFIG.musicTempo + (CONFIG.musicTempoMax - CONFIG.musicTempo) * t;
 }
 
 function die() {
@@ -377,6 +390,8 @@ function draw() {
     ctx.font = '800 20px -apple-system, "Malgun Gothic", sans-serif';
     for (const pp of popups) {
       ctx.globalAlpha = Math.min(1, pp.life * 2);
+      ctx.font = pp.big ? '400 34px "Lilita One", -apple-system, sans-serif' : '800 20px -apple-system, "Malgun Gothic", sans-serif';
+      if (pp.big) { ctx.fillStyle = '#b3262e'; ctx.fillText(pp.text, pp.x, pp.y + 3); }
       ctx.fillStyle = '#ffd479'; ctx.fillText(pp.text, pp.x, pp.y);
     }
     ctx.globalAlpha = 1;
@@ -429,23 +444,47 @@ const Sound = (() => {
                   ...A1, ...B1, ['G5',1],['G5',1],['F5',1],['D5',1], ['C5',4]];
   const BASS = ['C3','C3','C3','C3','F3','C3','D3','G3','C3','C3','C3','C3','F3','C3','G3','C3'];
 
-  function scheduleLoop(start) {
-    const beat = 60 / CONFIG.musicTempo;
-    let t = start;
-    for (const [n, b] of MELODY) { bell(N[n], t, Math.max(0.5, b * beat * 1.4), 0.5, musicBus); t += b * beat; }
-    BASS.forEach((n, i) => {
-      bell(N[n], start + i * 4 * beat, 4 * beat, 0.32, musicBus);
-      bell(N[n] * 1.5, start + (i * 4 + 2) * beat, 2 * beat, 0.16, musicBus);
-    });
-    const end = start + (BASS.length * 4 + 4) * beat;   // 한 바퀴 뒤 4박 쉬고 반복
-    musicTimer = setTimeout(() => scheduleLoop(end), Math.max(0, (end - ac.currentTime - 1) * 1000));
+  // 멜로디·베이스를 박자 위치(beat) 순서로 한 줄에 정리
+  const EVENTS = [];
+  { let b = 0; for (const [n, d] of MELODY) { EVENTS.push({ b, f: N[n], d, v: 0.5 }); b += d; } }
+  BASS.forEach((n, i) => {
+    EVENTS.push({ b: i * 4, f: N[n], d: 4, v: 0.32 });
+    EVENTS.push({ b: i * 4 + 2, f: N[n] * 1.5, d: 2, v: 0.16 });
+  });
+  EVENTS.sort((a, b) => a.b - b.b);
+  const LOOP_BEATS = BASS.length * 4 + 4;   // 한 바퀴 뒤 4박 쉬고 반복
+
+  // 음을 0.25초 앞까지만 조금씩 예약 → 음 하나하나가 그 순간의 템포를 따라감
+  let idx = 0, loopBase = 0, clockBeat = 0, clockTime = 0;
+  function tick() {
+    if (clockTime < ac.currentTime - 0.3) clockTime = ac.currentTime;   // 밀렸으면 몰아치지 않고 이어서
+    const tempo = musicTempoNow();
+    const spb = 60 / tempo;
+    const horizon = ac.currentTime + 0.25;
+    for (;;) {
+      const e = EVENTS[idx];
+      const beatPos = loopBase + e.b;
+      const t = clockTime + (beatPos - clockBeat) * spb;
+      if (t > horizon) break;
+      bell(e.f, Math.max(t, ac.currentTime), Math.max(0.45, e.d * spb * 1.4), e.v, musicBus);
+      clockBeat = beatPos; clockTime = t;
+      if (++idx >= EVENTS.length) { idx = 0; loopBase += LOOP_BEATS; }
+    }
   }
 
   return {
     get on() { return musicOn; },
     startMusic() {
       if (!init() || musicTimer) return;
-      scheduleLoop(ac.currentTime + 0.15);
+      idx = 0; loopBase = 0; clockBeat = 0; clockTime = ac.currentTime + 0.15;
+      musicTimer = setInterval(tick, 60);
+      tick();
+    },
+    sparkle() {  // 최고 속도 도달: 높은 종소리가 빠르게 올라가는 반짝 아르페지오
+      if (!ac || !musicOn) return;
+      const t = ac.currentTime;
+      [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => bell(f, t + i * 0.06, 0.7, 0.28, sfxBus));
+      bell(3136, t + 0.32, 1.1, 0.18, sfxBus);
     },
     toggle() {
       musicOn = !musicOn;
