@@ -30,7 +30,8 @@ const CONFIG = {
   musicVolume: 0.5,           // 배경음악 크기 (0~1)
   sfxVolume: 0.8,             // 효과음 크기 (0~1)
   musicTempo: 104,            // 징글벨 시작 빠르기(BPM) — 선택·게임오버 화면도 이 빠르기
-  musicTempoMax: 150,         // 최고 속도일 때 빠르기(약 1.45배). 게임 속도에 맞춰 부드럽게 올라감
+  rankingUrl: 'https://script.google.com/macros/s/AKfycbwOo5Lg3SbJydjBN0iT5PtqjP-OGlaMlOSTAnly_apUWpsCsAaA8nEDbIhAGFX_eeW_9A/exec',             // 구글 시트 Apps Script 웹 앱 주소(…/exec). 비워 두면 순위표 숨김
+  musicTempoMax: 150,        // 최고 속도일 때 빠르기(약 1.45배). 게임 속도에 맞춰 부드럽게 올라감
   distancePerPoint: 40,       // 이만큼 달리면 1점
 
   bgHeightRatio: 0.50,        // 배경 마을 높이(화면 높이 대비)
@@ -136,6 +137,7 @@ function release() {
 canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); });
 canvas.addEventListener('pointerup', release);
 window.addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;   // 닉네임 입력 중에는 점프키 무시
   if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) jump(); }
 });
 window.addEventListener('keyup', (e) => { if (e.code === 'Space' || e.code === 'ArrowUp') release(); });
@@ -570,7 +572,87 @@ function showOver() {
   $('final-score').textContent = score;
   $('final-best').innerHTML = isBest ? '<span class="newbest">최고 기록!</span>' : 'BEST ' + best;
   $('screen-over').classList.remove('hidden');
+  Ranking.onGameOver(score, charKey);
 }
+
+/* ===== 순위표 (구글 시트 Apps Script 웹 앱) ===== */
+const Ranking = (() => {
+
+  const NICK_KEY = 'xmasRunNick';
+  let lastScore = 0, lastChar = 'red', sent = false;
+  const box = $('rank-box'), form = $('rank-form'), nick = $('nick'), btn = $('rank-submit'),
+    msg = $('rank-msg'), list = $('rank-list');
+  try { nick.value = localStorage.getItem(NICK_KEY) || ''; } catch (e) {}
+
+  function render(data, myName) {
+    list.textContent = '';
+    const top = (data && data.top) || [];
+    if (!top.length) {
+      const li = document.createElement('li'); li.className = 'empty'; li.textContent = '첫 번째 기록의 주인공이 되어 보세요!';
+      list.appendChild(li); return;
+    }
+    const row = (rank, name, sc, me) => {
+      const li = document.createElement('li'); if (me) li.className = 'me';
+      [['n', rank], ['nm', name], ['sc', sc]].forEach(([c, t]) => {
+        const s = document.createElement('span'); s.className = c; s.textContent = t; li.appendChild(s);
+      });
+      list.appendChild(li);
+    };
+    top.forEach((r, i) => row(i + 1, r.name, r.score, myName && r.name === myName));
+    if (myName && data.rank && data.rank > top.length && data.mine) {
+      const g = document.createElement('li'); g.className = 'gap'; g.textContent = '⋯'; list.appendChild(g);
+      row(data.rank, data.mine.name, data.mine.score, true);
+    }
+  }
+
+  async function call(method, body, name) {
+    const q = name ? '?name=' + encodeURIComponent(name) : '';
+    const res = await fetch(CONFIG.rankingUrl + q, method === 'POST' ? { method, body: JSON.stringify(body) } : {});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function load() {
+    msg.textContent = '순위 불러오는 중…';
+    try {
+      const my = nick.value.trim();
+      const data = await call('GET', null, my);
+      render(data, my);
+      msg.textContent = data.total ? `지금까지 ${data.total}명 참여` : '';
+    } catch (e) { msg.textContent = '순위를 불러오지 못했어요'; }
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = nick.value.replace(/[<>"]/g, '').trim().slice(0, 8);
+    if (!name) { msg.textContent = '닉네임을 입력해 주세요'; nick.focus(); return; }
+    if (sent) return;
+    sent = true; btn.disabled = true; nick.blur();
+    msg.textContent = '등록 중…';
+    try { localStorage.setItem(NICK_KEY, name); } catch (err) {}
+    try {
+      const data = await call('POST', { name, score: lastScore, char: lastChar });
+      if (!data.ok) throw new Error(data.error || 'fail');
+      render(data, name);
+      msg.textContent = `${name}님 최고 기록 ${data.mine ? data.mine.score : lastScore}점 · ${data.rank}위 / ${data.total}명`;
+      btn.textContent = '등록 완료';
+    } catch (err) {
+      sent = false; btn.disabled = false;
+      msg.textContent = '등록에 실패했어요. 다시 눌러 주세요';
+    }
+  });
+
+  return {
+    onGameOver(sc, ch) {
+      if (!CONFIG.rankingUrl) return;         // 주소가 없으면 순위표를 숨김
+      lastScore = sc; lastChar = ch; sent = false;
+      btn.disabled = false; btn.textContent = '순위 등록';
+      box.classList.remove('hidden');
+      load();
+    },
+  };
+})();
+
 document.querySelectorAll('.char-btn').forEach((b) =>
   b.addEventListener('click', () => startGame(b.dataset.char)));
 $('btn-retry').addEventListener('click', () => startGame());
