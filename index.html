@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101428">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>크리스마스 런</title>
+<link rel="icon" href="assets/char_red.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #101428;
+    touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  }
+  #wrap { position: relative; height: 100%; height: 100dvh; max-width: 480px; margin: 0 auto; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; color: #fff; text-align: center;
+    background: linear-gradient(180deg, rgba(16,20,40,.82), rgba(16,20,40,.55) 60%, rgba(16,20,40,.82));
+  }
+  .hidden { display: none; }
+  h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: -0.5px; text-shadow: 0 2px 10px rgba(255,200,90,.45); }
+  .sub { margin: 0 0 22px; font-size: 15px; opacity: .85; }
+  .chars { display: flex; gap: 14px; margin-bottom: 18px; }
+  .char-btn {
+    width: 136px; padding: 12px 8px 10px; border-radius: 18px; border: 2px solid rgba(255,255,255,.25);
+    background: rgba(255,255,255,.1); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px; font-family: inherit;
+  }
+  .char-btn img { height: 150px; pointer-events: none; }
+  .char-btn:active { transform: scale(.96); }
+  .hint { font-size: 14px; line-height: 1.6; opacity: .8; margin: 0; }
+  .hint b { color: #ffd479; }
+  .big { font-size: 56px; font-weight: 800; margin: 4px 0 2px; color: #ffd479; }
+  .best { font-size: 15px; opacity: .85; margin-bottom: 26px; }
+  .newbest { color: #ff8f8f; font-weight: 700; }
+  .btn {
+    min-width: 200px; padding: 15px 22px; margin: 6px; border: 0; border-radius: 999px; cursor: pointer;
+    font-size: 18px; font-weight: 800; font-family: inherit; color: #12301f; background: #ffd479;
+  }
+  .btn.ghost { background: rgba(255,255,255,.14); color: #fff; font-size: 15px; font-weight: 600; }
+  .btn:active { transform: scale(.96); }
+  #loading { font-size: 15px; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="screen-select" class="screen">
+    <h1>크리스마스 런</h1>
+    <p class="sub">캐릭터를 골라 출발!</p>
+    <p id="loading">불러오는 중…</p>
+    <div class="chars hidden" id="chars">
+      <button class="char-btn" data-char="red"><img src="assets/char_red.png" alt="">레드</button>
+      <button class="char-btn" data-char="cream"><img src="assets/char_cream.png" alt="">크림</button>
+    </div>
+    <p class="hint">화면을 <b>탭</b>하면 점프<br>공중에서 한 번 더 탭하면 <b>2단 점프</b><br>선물·집·트리는 피하고, 찐빵·팝콘은 먹어요</p>
+  </div>
+
+  <div id="screen-over" class="screen hidden">
+    <div style="font-size:20px;font-weight:700;opacity:.9">GAME OVER</div>
+    <div class="big" id="final-score">0</div>
+    <div class="best" id="final-best"></div>
+    <button class="btn" id="btn-retry">다시 달리기</button>
+    <button class="btn ghost" id="btn-change">캐릭터 바꾸기</button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
