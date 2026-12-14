@@ -427,7 +427,7 @@ const Sound = (() => {
     if (ac.state !== 'running') ac.resume().catch(() => {});
     // 소리 엔진이 늦게 켜지면, 켜지는 순간부터 첫 음이 나오게 박자 시계를 맞춤
     ac.addEventListener('statechange', () => {
-      if (ac.state === 'running' && musicTimer && idx === 0 && loopBase === 0) clockTime = ac.currentTime + 0.1;
+      if (ac.state === 'running' && musicTimer && idx === 0 && loopBase === 0) nextTime = ac.currentTime + 0.1;
     });
     master = ac.createGain(); master.gain.value = musicOn ? 1 : 0; master.connect(ac.destination);
     musicBus = ac.createGain(); musicBus.gain.value = CONFIG.musicVolume * 0.35; musicBus.connect(master);
@@ -467,21 +467,20 @@ const Sound = (() => {
   const LOOP_BEATS = BASS.length * 4 + 4;   // 한 바퀴 뒤 4박 쉬고 반복
 
   // 음을 1초 앞까지만 조금씩 예약 → 음 하나하나가 그 순간의 템포를 따라감
-  let idx = 0, loopBase = 0, clockBeat = 0, clockTime = 0;
+  // nextTime = 다음에 칠 음의 시각. 음을 하나 칠 때마다 '그 순간의 템포'로 다음 음까지 간격을 더함
+  let idx = 0, loopBase = 0, nextTime = 0;
   function tick() {
-    if (ac.state !== 'running') return;                                 // 소리 엔진이 켜질 때까지 기다림
-    if (clockTime < ac.currentTime - 0.3) clockTime = ac.currentTime;   // 밀렸으면 몰아치지 않고 이어서
-    const tempo = musicTempoNow();
-    const spb = 60 / tempo;
-    const horizon = ac.currentTime + 1.0;   // 1초 앞까지 예약(화면이 버벅여도 음이 안 끊기게)
-    for (;;) {
+    if (ac.state !== 'running') return;                  // 소리 엔진이 켜질 때까지 기다림
+    const now = ac.currentTime;
+    if (nextTime < now - 0.2) nextTime = now + 0.05;      // 화면 전환 등으로 정말 늦었을 때만 지금부터 이어서
+    const spb = 60 / musicTempoNow();
+    const horizon = now + 0.5;                            // 0.5초 앞까지 예약
+    while (nextTime <= horizon) {
       const e = EVENTS[idx];
-      const beatPos = loopBase + e.b;
-      const t = clockTime + (beatPos - clockBeat) * spb;
-      if (t > horizon) break;
-      bell(e.f, Math.max(t, ac.currentTime), Math.max(0.45, e.d * spb * 1.4), e.v, musicBus);
-      clockBeat = beatPos; clockTime = t;
+      bell(e.f, nextTime, Math.max(0.45, e.d * spb * 1.4), e.v, musicBus);
+      const beat = loopBase + e.b;
       if (++idx >= EVENTS.length) { idx = 0; loopBase += LOOP_BEATS; }
+      nextTime += (loopBase + EVENTS[idx].b - beat) * spb;
     }
   }
 
@@ -489,7 +488,7 @@ const Sound = (() => {
     get on() { return musicOn; },
     startMusic() {
       if (!init() || musicTimer) return;
-      idx = 0; loopBase = 0; clockBeat = 0; clockTime = ac.currentTime + 0.1;
+      idx = 0; loopBase = 0; nextTime = ac.currentTime + 0.1;
       musicTimer = setInterval(tick, 100);
       tick();
     },
