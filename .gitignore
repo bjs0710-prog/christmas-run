@@ -3,3 +3,5 @@ preview_check.png
 split_assets.py
 __pycache__/
 make_poley_run.py
+make_qr.py
+qr/

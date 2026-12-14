@@ -413,10 +413,22 @@ const Sound = (() => {
   try { musicOn = localStorage.getItem('xmasRunSound') !== 'off'; } catch (e) {}
 
   function init() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); return true; }
+    if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); return true; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return false;
+    // 아이폰: 무음 스위치가 켜져 있어도 게임 소리가 나게(지원 기기에서만)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ac = new AC();
+    // 아이폰 소리 잠금 해제: 터치 순간에 아주 짧은 무음을 한 번 재생
+    try {
+      const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource();
+      s.buffer = b; s.connect(ac.destination); s.start(0);
+    } catch (e) {}
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+    // 소리 엔진이 늦게 켜지면, 켜지는 순간부터 첫 음이 나오게 박자 시계를 맞춤
+    ac.addEventListener('statechange', () => {
+      if (ac.state === 'running' && musicTimer && idx === 0 && loopBase === 0) clockTime = ac.currentTime + 0.1;
+    });
     master = ac.createGain(); master.gain.value = musicOn ? 1 : 0; master.connect(ac.destination);
     musicBus = ac.createGain(); musicBus.gain.value = CONFIG.musicVolume * 0.35; musicBus.connect(master);
     sfxBus = ac.createGain(); sfxBus.gain.value = CONFIG.sfxVolume; sfxBus.connect(master);
@@ -454,13 +466,14 @@ const Sound = (() => {
   EVENTS.sort((a, b) => a.b - b.b);
   const LOOP_BEATS = BASS.length * 4 + 4;   // 한 바퀴 뒤 4박 쉬고 반복
 
-  // 음을 0.25초 앞까지만 조금씩 예약 → 음 하나하나가 그 순간의 템포를 따라감
+  // 음을 1초 앞까지만 조금씩 예약 → 음 하나하나가 그 순간의 템포를 따라감
   let idx = 0, loopBase = 0, clockBeat = 0, clockTime = 0;
   function tick() {
+    if (ac.state !== 'running') return;                                 // 소리 엔진이 켜질 때까지 기다림
     if (clockTime < ac.currentTime - 0.3) clockTime = ac.currentTime;   // 밀렸으면 몰아치지 않고 이어서
     const tempo = musicTempoNow();
     const spb = 60 / tempo;
-    const horizon = ac.currentTime + 0.25;
+    const horizon = ac.currentTime + 1.0;   // 1초 앞까지 예약(화면이 버벅여도 음이 안 끊기게)
     for (;;) {
       const e = EVENTS[idx];
       const beatPos = loopBase + e.b;
@@ -476,8 +489,8 @@ const Sound = (() => {
     get on() { return musicOn; },
     startMusic() {
       if (!init() || musicTimer) return;
-      idx = 0; loopBase = 0; clockBeat = 0; clockTime = ac.currentTime + 0.15;
-      musicTimer = setInterval(tick, 60);
+      idx = 0; loopBase = 0; clockBeat = 0; clockTime = ac.currentTime + 0.1;
+      musicTimer = setInterval(tick, 100);
       tick();
     },
     sparkle() {  // 최고 속도 도달: 높은 종소리가 빠르게 올라가는 반짝 아르페지오
@@ -539,6 +552,10 @@ const $ = (id) => document.getElementById(id);
 function updateSoundBtn() { $('btn-sound').textContent = Sound.on ? '♪ ON' : '♪ OFF'; }
 $('btn-sound').addEventListener('click', (e) => { e.stopPropagation(); Sound.toggle(); updateSoundBtn(); });
 updateSoundBtn();
+// 시작 화면에서도 첫 터치 순간 캐럴 시작(휴대폰은 터치 전에는 소리를 못 냄)
+// 아이폰은 touchend/click 순간에만 소리를 허용해서 여러 이벤트에 걸어 둠
+['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) =>
+  document.addEventListener(ev, () => Sound.startMusic(), { passive: true }));
 
 function startGame(key) {
   Sound.startMusic();
