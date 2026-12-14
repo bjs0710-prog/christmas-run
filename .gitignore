@@ -5,3 +5,4 @@ __pycache__/
 make_poley_run.py
 make_qr.py
 qr/
+make_og.py
