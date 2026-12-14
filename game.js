@@ -31,6 +31,7 @@ const CONFIG = {
   musicVolume: 0.5,           // 배경음악 크기 (0~1)
   sfxVolume: 0.8,             // 효과음 크기 (0~1)
   musicTempo: 104,            // 징글벨 시작 빠르기(BPM) — 선택·게임오버 화면도 이 빠르기
+  shareUrl: 'https://bjs0710-prog.github.io/christmas-run/',   // 공유 버튼으로 보내는 주소
   rankingUrl: 'https://script.google.com/macros/s/AKfycbwOo5Lg3SbJydjBN0iT5PtqjP-OGlaMlOSTAnly_apUWpsCsAaA8nEDbIhAGFX_eeW_9A/exec',             // 구글 시트 Apps Script 웹 앱 주소(…/exec). 비워 두면 순위표 숨김
   musicTempoMax: 150,        // 최고 속도일 때 빠르기(약 1.45배). 게임 속도에 맞춰 부드럽게 올라감
   distancePerPoint: 40,       // 이만큼 달리면 1점
@@ -583,7 +584,7 @@ const Ranking = (() => {
   const NICK_KEY = 'xmasRunNick';
   let lastScore = 0, lastChar = 'red', lastTime = 0, sent = false;
   const box = $('rank-box'), form = $('rank-form'), nick = $('nick'), btn = $('rank-submit'),
-    msg = $('rank-msg'), list = $('rank-list');
+    msg = $('rank-msg'), list = $('rank-list'), shareRow = $('share-row'), shareBtn = $('btn-share');
   try { nick.value = localStorage.getItem(NICK_KEY) || ''; } catch (e) {}
 
   function render(data, myName) {
@@ -639,10 +640,30 @@ const Ranking = (() => {
       render(data, name);
       msg.textContent = `${name}님 최고 기록 ${data.mine ? data.mine.score : lastScore}점 · ${data.rank}위 / ${data.total}명`;
       btn.textContent = '등록 완료';
+      form.classList.add('hidden'); shareRow.classList.remove('hidden');
     } catch (err) {
       sent = false; btn.disabled = false;
       msg.textContent = '등록에 실패했어요. 다시 눌러 주세요';
     }
+  });
+
+  // 공유: 휴대폰 공유 창(카톡·메시지 등)을 띄우고, 안 되면 링크 복사
+  shareBtn.addEventListener('click', async () => {
+    const url = CONFIG.shareUrl;
+    const text = `🎄 HOLY POLEY 폴리폴짝 RUN에서 ${lastScore}점! 나를 이겨 볼래?`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'HOLY POLEY 폴리폴짝 RUN', text, url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const all = text + '\n' + url;
+    let ok = false;
+    try { await navigator.clipboard.writeText(all); ok = true; } catch (e) {
+      const ta = document.createElement('textarea'); ta.value = all; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+      ta.remove();
+    }
+    msg.textContent = ok ? '링크를 복사했어요! 친구에게 붙여 넣어 보내 주세요' : '이 주소를 복사해 보내 주세요: ' + url;
   });
 
   return {
@@ -650,6 +671,7 @@ const Ranking = (() => {
       if (!CONFIG.rankingUrl) return;         // 주소가 없으면 순위표를 숨김
       lastScore = sc; lastChar = ch; lastTime = t; sent = false;
       btn.disabled = false; btn.textContent = '순위 등록';
+      form.classList.remove('hidden'); shareRow.classList.add('hidden');
       box.classList.remove('hidden');
       load();
     },

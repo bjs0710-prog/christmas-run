@@ -72,6 +72,11 @@
   #nick::placeholder { color: rgba(255,255,255,.6); }
   #rank-form .btn { min-width: 0; margin: 0; padding: 0 18px; height: 44px; font-size: 15px; }
   #rank-form .btn:disabled { opacity: .5; }
+  #share-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; margin-bottom: 8px;
+    padding: 0 4px 0 14px; border-radius: 999px; background: rgba(255,212,121,.16); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  #share-row.hidden { display: none; }
+  #share-row .btn { flex: none; min-width: 0; margin: 0; padding: 0 16px; height: 36px; font-size: 14px; white-space: nowrap; }
+  #rank-form.hidden { display: none; }
   #rank-msg { min-height: 18px; font-size: 13px; opacity: .9; margin-bottom: 6px; }
   #rank-list { list-style: none; margin: 0; padding: 8px 12px; border-radius: 16px; background: rgba(0,0,0,.28); text-align: left; }
   #rank-list li { display: flex; gap: 10px; align-items: center; padding: 4px 2px; font-size: 15px; border-bottom: 1px solid rgba(255,255,255,.08); }
@@ -111,6 +116,10 @@
         <input id="nick" maxlength="8" placeholder="닉네임 (8자까지)" enterkeyhint="done">
         <button class="btn" id="rank-submit" type="submit">순위 등록</button>
       </form>
+      <div id="share-row" class="hidden">
+        <span>친구에게 추천해 보세요~ 🎁</span>
+        <button class="btn" id="btn-share" type="button">공유하기</button>
+      </div>
       <div id="rank-msg"></div>
       <ol id="rank-list"></ol>
     </div>
