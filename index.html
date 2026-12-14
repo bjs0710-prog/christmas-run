@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#101428">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>HOLY POLEY CHRISTMAS RUN</title>
-<meta name="claude:search" content="HOLY POLEY CHRISTMAS RUN — 모바일 세로 화면용 크리스마스 장애물 넘기 런 게임. Holy와 Poley 중 캐릭터를 골라 눈 내리는 밤 마을을 달리며 탭으로 점프해 집과 트리를 피하고 선물·찐빵·팝콘을 모아 점수를 올린다. 징글벨 배경음악이 흐르는 엔드리스 러너.">
+<title>HOLY POLEY 폴리폴짝 RUN</title>
+<meta name="claude:search" content="HOLY POLEY 폴리폴짝 RUN — 모바일 세로 화면용 크리스마스 장애물 넘기 런 게임. Holy와 Poley 중 캐릭터를 골라 눈 내리는 밤 마을을 달리며 탭으로 점프해 집과 트리를 피하고 선물·찐빵·팝콘을 모아 점수를 올린다. 징글벨 배경음악이 흐르는 엔드리스 러너.">
 
 <meta name="description" content="Holy·Poley와 함께 눈 내리는 크리스마스 마을을 달려요! 탭해서 점프하고 선물·찐빵·팝콘을 모으는 미니게임.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="HOLY POLEY CHRISTMAS RUN">
+<meta property="og:title" content="HOLY POLEY 폴리폴짝 RUN">
 <meta property="og:description" content="Holy·Poley와 함께 눈 내리는 크리스마스 마을을 달려요! 탭해서 점프하고 선물·찐빵·팝콘을 모으는 미니게임.">
 <meta property="og:image" content="https://bjs0710-prog.github.io/christmas-run/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <link rel="icon" href="assets/char_red.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Jua&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -38,6 +38,7 @@
   }
   .hidden { display: none; }
   h1 { margin: 0; font-family: "Lilita One", "Arial Rounded MT Bold", sans-serif; font-weight: 400; font-size: clamp(34px, 11vw, 48px); line-height: 1.02; letter-spacing: 1px; color: #fff4dc; text-shadow: 0 3px 0 #b3262e, 0 6px 18px rgba(255,200,90,.45); }
+  h1 .ko { font-family: "Jua", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-size: 1.08em; letter-spacing: 0; }
   h1 span { display: block; font-size: .78em; color: #ffd479; text-shadow: 0 3px 0 #1f5a3a, 0 6px 18px rgba(255,200,90,.35); }
   .script { margin: 6px 0 4px; font-family: "Dancing Script", "Brush Script MT", cursive; font-weight: 700; font-size: clamp(24px, 8vw, 32px); color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.4); }
   #btn-sound { position: absolute; top: 12px; right: 12px; z-index: 5; min-width: 64px; height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255,255,255,.18); color: #fff; font-weight: 700; font-size: 14px; font-family: inherit; cursor: pointer; }
@@ -70,7 +71,7 @@
   <button id="btn-sound" aria-label="소리 켜기/끄기">♪ ON</button>
 
   <div id="screen-select" class="screen">
-    <h1>HOLY POLEY<span>CHRISTMAS RUN</span></h1>
+    <h1>HOLY POLEY<span><b class="ko" style="font-weight:400">폴리폴짝</b> RUN</span></h1>
     <div class="script">with poleykawa</div>
     <p class="sub">캐릭터를 골라 출발!<br><small style="opacity:.8">♪ 화면을 터치하면 캐럴이 흘러나와요</small></p>
     <p id="loading">불러오는 중…</p>
