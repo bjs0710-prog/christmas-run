@@ -1,6 +1,7 @@
 'use strict';
 
 /* ===== 조정값 (3단계 모바일 테스트에서 여기 숫자만 바꾸면 됨) ===== */
+const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const CONFIG = {
   logicalWidth: 400,          // 화면 가로를 400 단위로 보고 그림(세로는 기기 비율대로)
   groundFromBottom: 0.19,     // 바닥선 위치: 화면 아래에서 17%
@@ -38,8 +39,9 @@ const CONFIG = {
   bgParallax: 0.3,            // 배경이 흐르는 속도(땅 대비)
   snowflakes: 55,
   jumpPose: false,            // char_red_jump.png / char_cream_jump.png 를 만들면 true
-  debugHitbox: /[?&]debug/.test(location.search),
-  autoPlay: /[?&]auto/.test(location.search),   // 테스트용: 자동 점프
+  // 테스트용 기능은 내 PC(localhost)에서만 켜짐 — 공개 주소에서는 ?debug, ?auto 무시
+  debugHitbox: IS_LOCAL && /[?&]debug/.test(location.search),
+  autoPlay: IS_LOCAL && /[?&]auto/.test(location.search),   // 테스트용: 자동 점프
 };
 
 const SKY_TOP = '#0d1124';
@@ -572,14 +574,14 @@ function showOver() {
   $('final-score').textContent = score;
   $('final-best').innerHTML = isBest ? '<span class="newbest">최고 기록!</span>' : 'BEST ' + best;
   $('screen-over').classList.remove('hidden');
-  Ranking.onGameOver(score, charKey);
+  Ranking.onGameOver(score, charKey, time);
 }
 
 /* ===== 순위표 (구글 시트 Apps Script 웹 앱) ===== */
 const Ranking = (() => {
 
   const NICK_KEY = 'xmasRunNick';
-  let lastScore = 0, lastChar = 'red', sent = false;
+  let lastScore = 0, lastChar = 'red', lastTime = 0, sent = false;
   const box = $('rank-box'), form = $('rank-form'), nick = $('nick'), btn = $('rank-submit'),
     msg = $('rank-msg'), list = $('rank-list');
   try { nick.value = localStorage.getItem(NICK_KEY) || ''; } catch (e) {}
@@ -631,7 +633,8 @@ const Ranking = (() => {
     msg.textContent = '등록 중…';
     try { localStorage.setItem(NICK_KEY, name); } catch (err) {}
     try {
-      const data = await call('POST', { name, score: lastScore, char: lastChar });
+      const data = await call('POST', { name, score: lastScore, char: lastChar, time: Math.round(lastTime * 10) / 10 });
+      if (data.error === 'rejected') { msg.textContent = '이 기록은 확인되지 않아 등록되지 않았어요'; btn.textContent = '등록 불가'; return; }
       if (!data.ok) throw new Error(data.error || 'fail');
       render(data, name);
       msg.textContent = `${name}님 최고 기록 ${data.mine ? data.mine.score : lastScore}점 · ${data.rank}위 / ${data.total}명`;
@@ -643,9 +646,9 @@ const Ranking = (() => {
   });
 
   return {
-    onGameOver(sc, ch) {
+    onGameOver(sc, ch, t) {
       if (!CONFIG.rankingUrl) return;         // 주소가 없으면 순위표를 숨김
-      lastScore = sc; lastChar = ch; sent = false;
+      lastScore = sc; lastChar = ch; lastTime = t; sent = false;
       btn.disabled = false; btn.textContent = '순위 등록';
       box.classList.remove('hidden');
       load();
