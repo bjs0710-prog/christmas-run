@@ -48,6 +48,7 @@ const IMG_FILES = {
   bg: 'assets/bg_village.png',
   red: 'assets/char_red.png',
   cream: 'assets/char_cream.png',
+  cream_run: 'assets/char_cream_run.png',   // 게임 중 Poley: 좌우반전(오른쪽 보고 달리기)
   gift: 'assets/obs_gift.png',
   house: 'assets/obs_house.png',
   tree: 'assets/obs_tree.png',
@@ -59,6 +60,9 @@ if (CONFIG.jumpPose) {
   IMG_FILES.cream_jump = 'assets/char_cream_jump.png';
 }
 const IMG = {};
+// 게임 중에 쓸 그림 (선택 화면은 원본 그대로)
+const RUN_IMG = { red: 'red', cream: 'cream_run' };
+const runKey = (k) => (IMG[RUN_IMG[k]] ? RUN_IMG[k] : k);
 function loadImages() {
   return Promise.all(Object.entries(IMG_FILES).map(([k, src]) => new Promise((res) => {
     const im = new Image();
@@ -101,7 +105,7 @@ function sizeOf(key, h) {
 }
 
 function resetGame() {
-  const s = sizeOf(charKey, CONFIG.charHeight);
+  const s = sizeOf(runKey(charKey), CONFIG.charHeight);
   player = { x: W * 0.2, y: groundY, vy: 0, w: s.w, h: s.h, jumps: 0, onGround: true, squash: 0 };
   obstacles = []; items = []; popups = [];
   speed = CONFIG.startSpeed; distance = 0; itemScore = 0; score = 0; time = 0; shake = 0; deadTimer = 0;
@@ -318,7 +322,7 @@ function drawSprite(key, x, yBottom, w, h) {
 function drawPlayer() {
   const p = player;
   const airborne = !p.onGround;
-  const key = CONFIG.jumpPose && airborne && IMG[charKey + '_jump'] ? charKey + '_jump' : charKey;
+  const key = CONFIG.jumpPose && airborne && IMG[charKey + '_jump'] ? charKey + '_jump' : runKey(charKey);
   const run = state === 'play' && p.onGround;
   const bob = run ? Math.abs(Math.sin(time * 16)) * 4 : 0;
   const tilt = run ? Math.sin(time * 16) * 0.05 : airborne ? Math.max(-0.2, Math.min(0.2, p.vy / 4000)) : 0;
